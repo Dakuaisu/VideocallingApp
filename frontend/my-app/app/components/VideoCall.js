@@ -49,7 +49,7 @@ const VideoCall = () => {
         const { answer, calleeId } = data;
         console.log("Caller received answer from callee:", answer);
       
-        const peerConnection = peerConnectionsRef.current.get("caller");
+        const peerConnection = peerConnectionsRef.current.get(calleeId);
         if (peerConnection) {
           console.log("Setting remote description with callee's answer...");
           await peerConnection.setRemoteDescription(new RTCSessionDescription(answer))
@@ -57,8 +57,6 @@ const VideoCall = () => {
             .catch((error) => console.error("Error setting remote description:", error));
       
 
-          peerConnectionsRef.current.delete("caller");
-          peerConnectionsRef.current.set(calleeId, peerConnection);
           setIsRinging(false); // Stop the ringing state
           setInCall(true); // Update the call state
         } else {
