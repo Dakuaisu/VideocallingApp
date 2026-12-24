@@ -1,26 +1,41 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import { io } from "socket.io-client";
+import CallControls from "./call/CallControls";
+import CallTopBar from "./call/CallTopBar";
+import IncomingCall from "./call/IncomingCall";
+import JoinScreen from "./call/JoinScreen";
+import LobbyPanel from "./call/LobbyPanel";
+import RemoteGrid from "./call/RemoteGrid";
+import SelfView from "./call/SelfView";
+import useIdle from "./call/useIdle";
 
 const VideoCall = () => {
   const [roomId, setRoomId] = useState("");
   const [joined, setJoined] = useState(false);
   const [inCall, setInCall] = useState(false);
   const [incomingCall, setIncomingCall] = useState(null);
-  const [callDuration, setCallDuration] = useState(0);
   const [isRinging, setIsRinging] = useState(false);
   const roomIdRef = useRef(""); // The joined room. Socket handlers are created once, so they can't use roomId.
   const [participants, setParticipants] = useState(new Map());
+  const [notice, setNotice] = useState(""); // How the last call ended
+  const [isServerDown, setIsServerDown] = useState(false);
+  const [wasDropped, setWasDropped] = useState(false);
   
   
   const localStreamRef = useRef(null);
   const remoteStreamsRef = useRef(new Map()); // Store remote streams for each peer
   const peerConnectionsRef = useRef(new Map()); // Store RTCPeerConnection instances
   const socketRef = useRef(null);
-  const callTimerRef = useRef(null);
   const iceCandidateQueue = useRef([]);
+  const cameraRequestRef = useRef(null);
+  const [cameraStatus, setCameraStatus] = useState("off"); // "off", "starting", "on" or the name of the error
   const [isVideoOn, setIsVideoOn] = useState(true);
   const [isAudioOn, setIsAudioOn] = useState(true);
+  const [isSharing, setIsSharing] = useState(false);
+  const screenStreamRef = useRef(null);
+  const statusRef = useRef(null);
+  const statusChannelsRef = useRef(new Map());
 
   const configuration = {
     iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
@@ -31,12 +46,19 @@ const VideoCall = () => {
       // Initialize socket connection
       socketRef.current = io(process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5000");
 
+      socketRef.current.on("connect", () => setIsServerDown(false));
+      socketRef.current.on("connect_error", () => setIsServerDown(true));
 
+      // The server forgets who was in a room when they disconnect, so reconnecting alone doesn't bring them back.
+      socketRef.current.on("disconnect", () => setWasDropped(roomIdRef.current !== ""));
 
       // Listen for incoming calls
       socketRef.current.on("incoming_call", (data) => {
         const { offer, callerId } = data;
+        setNotice("");
         setIncomingCall({ offer, callerId });
+        // Only people already in a room hear about new arrivals, so this is how a new arrival learns who is there.
+        setParticipants((prev) => new Map(prev).set(callerId, { ...prev.get(callerId), socketId: callerId }));
       });
   
 
@@ -73,6 +95,7 @@ const VideoCall = () => {
       // Listen for a call being rejected, or cancelled by the caller
       socketRef.current.on("call_rejected", ({ socketId }) => {
         setIncomingCall((call) => (call?.callerId === socketId ? null : call));
+        if (peerConnectionsRef.current.get(socketId)?.signalingState === "have-local-offer") setNotice("Guest declined");
         dropUnanswered(socketId);
       });
 
@@ -85,10 +108,15 @@ const VideoCall = () => {
       // Listen for user joining
       socketRef.current.on("user_joined", (data) => {
         const { socketId } = data;
+        setNotice("");
         setParticipants((prev) => new Map(prev.set(socketId, { socketId })));
       
         // Send an offer to the new participant
         if (localStreamRef.current?.srcObject) {
+          if (peerConnectionsRef.current.size === 0) {
+            setIsRinging(true);
+            setInCall(true);
+          }
           createOffer(socketId)
             .then((offer) => {
               socketRef.current.emit("start_call", { roomId: roomIdRef.current, offer, targetId: socketId });
@@ -113,8 +141,11 @@ const VideoCall = () => {
         if (peerConnection) {
           peerConnection.close();
           peerConnectionsRef.current.delete(socketId);
+          setNotice("Guest left");
         }
         remoteStreamsRef.current.delete(socketId);
+        setIncomingCall((call) => (call?.callerId === socketId ? null : call));
+        dropUnanswered(socketId);
       });        
 
 
@@ -124,13 +155,31 @@ const VideoCall = () => {
           socketRef.current.disconnect();
         }
         peerConnectionsRef.current.forEach((pc) => pc.close());
-        if (callTimerRef.current) {
-          clearInterval(callTimerRef.current);
-        }
+        screenStreamRef.current?.getTracks().forEach((track) => track.stop());
       };
     }
   }, []);
 
+  // A switched-off camera arrives as black frames and a shared screen looks like any other video,
+  // so each side tells the other what it is sending.
+  const openStatusChannel = (peerConnection, peerId) => {
+    const channel = peerConnection.createDataChannel("status", { negotiated: true, id: 0 });
+    channel.onopen = () => channel.send(JSON.stringify(statusRef.current));
+    channel.onmessage = ({ data }) => {
+      const { video, audio, screen } = JSON.parse(data);
+      setParticipants((prev) =>
+        prev.has(peerId) ? new Map(prev).set(peerId, { ...prev.get(peerId), video, audio, screen }) : prev
+      );
+    };
+    statusChannelsRef.current.set(peerId, channel);
+  };
+
+  useEffect(() => {
+    statusRef.current = { video: isVideoOn, audio: isAudioOn, screen: isSharing };
+    statusChannelsRef.current.forEach((channel) => {
+      if (channel.readyState === "open") channel.send(JSON.stringify(statusRef.current));
+    });
+  }, [isVideoOn, isAudioOn, isSharing]);
 
 
   const addCandidate = (peerConnection, candidate) =>
@@ -141,23 +190,36 @@ const VideoCall = () => {
   // Hanging up turns the camera off, so the next call has to turn it on again.
   const startCamera = async () => {
     if (localStreamRef.current?.srcObject) return true;
+    setCameraStatus("starting");
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-      if (localStreamRef.current) {
-        localStreamRef.current.srcObject = stream; // Assign the stream to the video element
+      // Joining and answering can both get here while the browser is still asking for permission.
+      cameraRequestRef.current ??= navigator.mediaDevices.getUserMedia({
+        audio: true,
+        video: { width: { ideal: 1280 }, height: { ideal: 720 } },
+      });
+      const stream = await cameraRequestRef.current;
+      if (!localStreamRef.current) {
+        stream.getTracks().forEach((track) => track.stop()); // They left before the camera started
+        return false;
       }
+      localStreamRef.current.srcObject = stream; // Assign the stream to the video element
       setIsVideoOn(true);
       setIsAudioOn(true);
+      setCameraStatus("on");
       return true;
     } catch (error) {
       console.error("Error accessing media devices:", error);
+      setCameraStatus(error.name);
       return false;
+    } finally {
+      cameraRequestRef.current = null;
     }
   };
 
   const joinRoom = async () => {
-    if (!roomId) return;
-    roomIdRef.current = roomId.toLowerCase();
+    const id = roomId.trim().toLowerCase();
+    if (!id) return;
+    roomIdRef.current = id;
     socketRef.current.emit("join_room", { roomId: roomIdRef.current });
     setJoined(true);
   
@@ -166,6 +228,10 @@ const VideoCall = () => {
 
   const startCall = async () => {
     if (!(await startCamera())) return;
+
+    setNotice("");
+    setIsRinging(true);
+    setInCall(true);
   
     // Send an offer to every participant in the room
     for (const participant of participants.values()) {
@@ -178,15 +244,12 @@ const VideoCall = () => {
         }
       }
     }
-  
-    setIsRinging(true);
-    setInCall(true);
-    startCallTimer();
   };
   
   const createOffer = async (targetId) => {
     const peerConnection = new RTCPeerConnection(configuration);
     peerConnectionsRef.current.set(targetId, peerConnection);
+    openStatusChannel(peerConnection, targetId);
   
     // Add local tracks
     const localStream = localStreamRef.current.srcObject;
@@ -238,6 +301,7 @@ const VideoCall = () => {
   
     const peerConnection = new RTCPeerConnection(configuration);
     peerConnectionsRef.current.set(callerId, peerConnection);
+    openStatusChannel(peerConnection, callerId);
   
     // Add local tracks
     const localStream = localStreamRef.current.srcObject;
@@ -299,15 +363,13 @@ const VideoCall = () => {
       localStreamRef.current.srcObject.getTracks().forEach((track) => track.stop());
       localStreamRef.current.srcObject = null;
     }
+    stopSharing();
 
-    if (callTimerRef.current) {
-      clearInterval(callTimerRef.current);
-    }
-
+    setCameraStatus("off");
     setIsRinging(false);
     setInCall(false);
     setIncomingCall(null);
-    setCallDuration(0);
+    setNotice("Call ended");
   };
 
   const handleHangup = () => {
@@ -325,10 +387,9 @@ const VideoCall = () => {
     });
     if (peerConnectionsRef.current.size > 0) return;
 
-    clearInterval(callTimerRef.current);
+    stopSharing();
     setIsRinging(false);
     setInCall(false);
-    setCallDuration(0);
   };
 
   const handleCallRejected = () => {
@@ -355,29 +416,28 @@ const VideoCall = () => {
       localStreamRef.current.srcObject = null;
     }
   
+    stopSharing();
+  
     // Clear remote streams
     remoteStreamsRef.current.clear();
     setParticipants(new Map());
   
     // Reset states
+    roomIdRef.current = "";
     setJoined(false);
     setInCall(false);
+    setIsRinging(false);
     setIncomingCall(null);
-    setCallDuration(0);
-  
-    // Clear the call timer
-    if (callTimerRef.current) {
-      clearInterval(callTimerRef.current);
-    }
+    setCameraStatus("off");
+    setNotice("");
+    setWasDropped(false);
   
     console.log("Left the room:", roomId);
   };
 
-
-  const startCallTimer = () => {
-    callTimerRef.current = setInterval(() => {
-      setCallDuration((prevDuration) => prevDuration + 1);
-    }, 1000);
+  const rejoinRoom = () => {
+    leaveRoom();
+    joinRoom();
   };
 
   const toggleVideo = () => {
@@ -396,202 +456,112 @@ const VideoCall = () => {
     }
   };
 
+  const sendVideo = (track) => {
+    peerConnectionsRef.current.forEach((pc) => {
+      const sender = pc.getSenders().find((s) => s.track?.kind === "video");
+      if (sender) {
+        sender.replaceTrack(track);
+      }
+    });
+  };
+
+  const stopSharing = () => {
+    screenStreamRef.current?.getTracks().forEach((track) => track.stop());
+    screenStreamRef.current = null;
+    setIsSharing(false);
+
+    const cameraTrack = localStreamRef.current?.srcObject?.getVideoTracks()[0];
+    if (cameraTrack) sendVideo(cameraTrack);
+  };
+
   const shareScreen = async () => {
     try {
       const screenStream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
         audio: true,
       });
+      screenStreamRef.current = screenStream;
+      // The call can end while the browser's screen picker is open.
+      if (peerConnectionsRef.current.size === 0) return stopSharing();
+
       const screenTrack = screenStream.getVideoTracks()[0];
-      peerConnectionsRef.current.forEach((pc) => {
-        const sender = pc.getSenders().find((s) => s.track.kind === "video");
-        if (sender) {
-          sender.replaceTrack(screenTrack);
-        }
-      });
+      sendVideo(screenTrack);
+      setIsSharing(true);
   
       // Handle when screen sharing is stopped
-      screenTrack.onended = () => {
-        const localStream = localStreamRef.current.srcObject;
-        if (localStream) {
-          const localVideoTrack = localStream.getVideoTracks()[0];
-          peerConnectionsRef.current.forEach((pc) => {
-            const sender = pc.getSenders().find((s) => s.track.kind === "video");
-            if (sender) {
-              sender.replaceTrack(localVideoTrack);
-            }
-          });
-        }
-      };
+      screenTrack.onended = stopSharing;
     } catch (error) {
       console.error("Error sharing screen:", error);
     }
   };
 
-  const formatCallDuration = (seconds) => {
-    const minutes = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${minutes}:${secs < 10 ? "0" : ""}${secs}`;
-  };
+  const others = [...participants.values()];
+  const onScreen = others.filter(({ stream }) => stream);
+  const isConnected = inCall && !isRinging && onScreen.length > 0;
+  const isCameraOn = cameraStatus === "on";
+  const isIdle = useIdle(isConnected);
+
+  if (!joined) {
+    return (
+      <JoinScreen roomId={roomId} onRoomIdChange={setRoomId} onJoin={joinRoom} isServerDown={isServerDown} />
+    );
+  }
 
   return (
-  <div className="min-h-screen bg-gradient-to-br from-blue-500 to-purple-600 flex flex-col items-center justify-center p-4">
-    <div className="bg-white/10 backdrop-blur-md rounded-lg shadow-2xl p-6 w-full max-w-4xl">
-      <h2 className="text-3xl font-bold text-white mb-6 text-center">WebRTC Video Call</h2>
-
-      {/* Room ID Input */}
-      {!joined && (
-        <div className="flex flex-col space-y-4 items-center">
-          <input
-            className="border border-white/30 bg-white/10 text-white placeholder-white/50 rounded-lg p-3 w-full max-w-xs focus:outline-none focus:ring-2 focus:ring-white"
-            type="text"
-            placeholder="Enter Room ID"
-            value={roomId}
-            onChange={(e) => setRoomId(e.target.value)}
-          />
-          <button
-            className="bg-white/10 hover:bg-white/20 text-white px-6 py-2 rounded-lg transition-all duration-300"
-            onClick={joinRoom}
-          >
-            Join Room
-          </button>
-        </div>
-      )}
-      {/* Start call and Leave Call buttons */}
-      {joined && (
-        <div className="flex justify-between gap-4">
-          {!inCall && (
-            <button
-              className="bg-green-500 hover:bg-green-600 text-white px-4 py-2 rounded-lg transition-all duration-300"
-              onClick={startCall}
-            >
-              Start Call
-            </button>
-          )}
-          <button
-            className="bg-red-500 hover:bg-red-600 text-white px-4 py-2 rounded-lg transition-all duration-300"
-            onClick={leaveRoom}
-          >
-            Leave Room
-          </button>
-        </div>
-      )}
-
-      {/* Video Container */}
-      {joined && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mt-6">
-            <div className="relative">
-            <video
-              ref={localStreamRef} // Assign the ref to the video element
-              autoPlay
-              muted
-              className="w-full h-auto rounded-lg border-2 border-white/20"
+    <main className="animate-stage fixed inset-0 overflow-hidden bg-black text-white select-none">
+      <div inert={incomingCall !== null} className={isIdle ? "cursor-none" : ""}>
+        {isConnected && <RemoteGrid people={onScreen} />}
+        <SelfView
+          videoRef={localStreamRef}
+          isCornered={isConnected}
+          hasPicture={isCameraOn && isVideoOn}
+          isMuted={!isAudioOn}
+        />
+        <CallTopBar
+          roomId={roomIdRef.current}
+          people={onScreen}
+          isConnected={isConnected}
+          isHidden={isIdle}
+          isSharing={isSharing}
+          onLeave={leaveRoom}
+        />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20 flex flex-col items-center gap-4 px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
+          {(!isConnected || wasDropped) && !incomingCall && (
+            <LobbyPanel
+              roomId={roomIdRef.current}
+              others={others}
+              notice={notice}
+              cameraStatus={cameraStatus}
+              isRinging={isRinging}
+              isServerDown={isServerDown}
+              wasDropped={wasDropped}
+              onRetryCamera={startCamera}
+              onRejoin={rejoinRoom}
+              onStartCall={startCall}
             />
-              <span className="absolute bottom-2 left-2 bg-black/50 text-white text-sm px-2 py-1 rounded">
-                You
-              </span>
-            </div>
-            {[...participants.values()].map((participant) => (
-              <div key={participant.socketId} className="relative">
-                <video
-                  ref={(video) => {
-                    if (video) video.srcObject = participant.stream || null;
-                  }}
-                  autoPlay
-                  className="w-full h-auto rounded-lg border-2 border-white/20"
-                />
-                <span className="absolute bottom-2 left-2 bg-black/50 text-white text-sm px-2 py-1 rounded">
-                  {participant.socketId}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-      {/* Call Controls */}
-      {inCall && (
-        <div className="flex justify-center space-x-4 mt-6">
-          <button
-            className={`${
-              isVideoOn ? "bg-blue-500 hover:bg-blue-600" : "bg-gray-500 hover:bg-gray-600"
-            } text-white px-6 py-2 rounded-lg transition-all duration-300`}
-            onClick={toggleVideo}
-          >
-            {isVideoOn ? "Video Off" : "Video On"}
-          </button>
-          <button
-            className={`${
-              isAudioOn ? "bg-blue-500 hover:bg-blue-600" : "bg-gray-500 hover:bg-gray-600"
-            } text-white px-6 py-2 rounded-lg transition-all duration-300`}
-            onClick={toggleAudio}
-          >
-            {isAudioOn ? "Mute" : "Unmute"}
-          </button>
-          <button
-            className="bg-red-500 hover:bg-red-600 text-white px-6 py-2 rounded-lg transition-all duration-300"
-            onClick={handleHangup}
-          >
-            Hang Up
-          </button>
-          <button
-            className="bg-purple-500 hover:bg-purple-600 text-white px-6 py-2 rounded-lg transition-all duration-300"
-            onClick={shareScreen}
-          >
-            Share Screen
-          </button>
+          )}
+          {isCameraOn && (
+            <CallControls
+              inCall={inCall}
+              isRinging={isRinging}
+              isConnected={isConnected}
+              isHidden={isIdle}
+              isVideoOn={isVideoOn}
+              isAudioOn={isAudioOn}
+              isSharing={isSharing}
+              onToggleVideo={toggleVideo}
+              onToggleAudio={toggleAudio}
+              onToggleShare={isSharing ? stopSharing : shareScreen}
+              onEnd={isRinging ? handleCallRejected : handleHangup}
+            />
+          )}
         </div>
-      )}
-      
-
-      {/* Call Duration */}
-      {inCall && (
-        <p className="text-white text-center mt-4">
-          Call Duration: {formatCallDuration(callDuration)}
-        </p>
-      )}
-
-      {/* Incoming Call Dialog */}
+      </div>
       {incomingCall && (
-        <div className="fixed inset-0 flex items-center justify-center bg-black/75">
-          <div className="bg-white/10 backdrop-blur-md rounded-lg p-6 text-center">
-            <h3 className="text-2xl font-bold text-white">Incoming Call</h3>
-            <div className="flex justify-center space-x-4 mt-6">
-              <button
-                className="bg-green-500 hover:bg-green-600 text-white px-8 py-2 rounded-lg transition-all duration-300"
-                onClick={acceptCall}
-              >
-                Accept
-              </button>
-              <button
-                className="bg-red-500 hover:bg-red-600 text-white px-8 py-2 rounded-lg transition-all duration-300"
-                onClick={handleCallRejected}
-              >
-                Reject
-              </button>
-            </div>
-          </div>
-        </div>
+        <IncomingCall cameraStatus={cameraStatus} onAccept={acceptCall} onDecline={handleCallRejected} />
       )}
-      
-
-      {/* Ringing Dialog */}
-      {isRinging && (
-        <div className="fixed inset-0 flex items-center justify-center bg-black/75">
-          <div className="bg-white/10 backdrop-blur-md rounded-lg p-6 text-center">
-            <h3 className="text-2xl font-bold text-white">Calling...</h3>
-            <p className="text-white/80 mt-2">Waiting for the other user to accept.</p>
-            <button
-              className="bg-red-500 hover:bg-red-600 text-white px-8 py-2 rounded-lg mt-6 transition-all duration-300"
-              onClick={handleCallRejected}
-            >
-              Cancel Call
-            </button>
-          </div>
-        </div>
-      )}
-    </div>
-  </div>
-);
+    </main>
+  );
 };
 
 export default VideoCall;
