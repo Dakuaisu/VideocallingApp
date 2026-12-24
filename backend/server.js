@@ -134,6 +134,8 @@ socket.on("accept_call", (data, ackFunction) => {
 
     // Remove user from all rooms
     rooms.forEach((room, roomId) => {
+      if (!room.participants.includes(socket.id)) return;
+
       room.participants = room.participants.filter((id) => id !== socket.id);
       room.offers = room.offers.filter((offer) => offer.socketId !== socket.id);
       room.answers = room.answers.filter((answer) => answer.socketId !== socket.id);
