@@ -1,0 +1,245 @@
+/* Device art is sized in cqw and em, so each device scales as one piece. */
+.laptop,
+.phone,
+.stage-art {
+  container-type: inline-size;
+}
+
+.laptop-lid {
+  position: relative;
+  margin-inline: 8.6%;
+  padding: 1.05cqw 1.05cqw 1.35cqw;
+  border-radius: 2.1cqw 2.1cqw 0 0;
+  background: #050506;
+  box-shadow:
+    inset 0 0 0 0.14cqw #9a9ca1,
+    inset 0 0 0 0.32cqw #1d1d20;
+}
+.laptop-lid::before {
+  content: "";
+  position: absolute;
+  top: 0.42cqw;
+  left: 50%;
+  width: 0.36cqw;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #4b5a78, #11141b 70%);
+}
+.laptop-screen {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: 0.9cqw 0.9cqw 0.3cqw 0.3cqw;
+  background: #000;
+  font-size: 1cqw;
+}
+.laptop-base {
+  position: relative;
+  height: 1.75cqw;
+  border-radius: 0.25cqw 0.25cqw 2.4cqw 2.4cqw / 0.25cqw 0.25cqw 1.4cqw 1.4cqw;
+  background:
+    linear-gradient(90deg, rgb(0 0 0 / 0.42), transparent 3.5%, transparent 96.5%, rgb(0 0 0 / 0.42)),
+    linear-gradient(#f4f5f6, #d3d5d8 14%, #b9bbbf 52%, #8b8d92 82%, #5d5f64);
+}
+.laptop-base::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 14cqw;
+  height: 0.82cqw;
+  translate: -50%;
+  border-radius: 0 0 0.9cqw 0.9cqw;
+  background: linear-gradient(90deg, #7d7f84, #c6c8cb 12%, #d5d7da 50%, #c6c8cb 88%, #7d7f84);
+}
+.laptop::after {
+  content: "";
+  display: block;
+  height: 2.4cqw;
+  margin: -0.5cqw 3cqw 0;
+  background: radial-gradient(closest-side, rgb(20 24 40 / 0.5), transparent);
+}
+
+.phone {
+  position: relative;
+  aspect-ratio: 9 / 19.1;
+  border-radius: 17.5% / 8.25%;
+  filter: drop-shadow(0 1.5rem 2rem rgb(20 20 40 / 0.32)) drop-shadow(0 0.25rem 0.5rem rgb(20 20 40 / 0.2));
+}
+.phone-frame {
+  position: absolute;
+  inset: 0;
+  padding: 1.1cqw;
+  border-radius: 17.5cqw;
+  background: linear-gradient(115deg, #6f6c67, #dcd8d1 14%, #98948d 32%, #7b7771 60%, #d3cfc7 84%, #6b6863);
+}
+.phone-frame::before,
+.phone-frame::after {
+  content: "";
+  position: absolute;
+  width: 0.9cqw;
+  border-radius: 0.4cqw;
+  background: linear-gradient(#a8a49d, #6b6863);
+}
+.phone-frame::before {
+  top: 34%;
+  left: -0.7cqw;
+  height: 11%;
+  box-shadow: 0 -27cqw 0 #8b8780;
+}
+.phone-frame::after {
+  top: 31%;
+  right: -0.7cqw;
+  height: 15%;
+}
+.phone-screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  border: 2.7cqw solid #060607;
+  border-radius: 16.4cqw;
+  background: #000;
+  font-size: 4.35cqw;
+}
+.phone-island {
+  position: absolute;
+  top: 2.6cqw;
+  left: 50%;
+  width: 29cqw;
+  height: 8.6cqw;
+  translate: -50%;
+  border-radius: 5cqw;
+  background: #000;
+}
+
+.mini-pill {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  height: 2.9em;
+  padding-inline: 1.1em;
+  border-radius: 2em;
+  color: white;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.mini-controls {
+  display: flex;
+  gap: 0.62em;
+  padding: 0.62em;
+  border-radius: 4em;
+  color: white;
+}
+.mini-controls > span {
+  display: grid;
+  width: 3.5em;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 0.17);
+}
+.mini-controls > span[data-active] {
+  background: white;
+  color: black;
+}
+.mini-controls > span:last-child {
+  background: var(--color-end);
+}
+.mini-controls svg {
+  width: 1.62em;
+  height: 1.62em;
+}
+
+.beam {
+  position: relative;
+  height: 3rem;
+  overflow-x: clip;
+}
+.beam::before,
+.beam::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
+  translate: 0 -50%;
+  background: linear-gradient(90deg, #ffa679, #fff 50%, #55acff);
+}
+.beam::before {
+  height: 0.875rem;
+  filter: blur(12px);
+  opacity: 0.75;
+}
+.beam::after {
+  height: 2px;
+}
+.beam-signal {
+  position: absolute;
+  top: calc(50% - 0.3125rem);
+  left: 0;
+  width: 24%;
+  height: 0.625rem;
+  background: radial-gradient(closest-side, #fff, rgb(255 255 255 / 0.5) 40%, transparent);
+  animation: travel 2.8s cubic-bezier(0.45, 0.1, 0.55, 0.9) infinite;
+}
+.beam-signal:last-child {
+  animation-direction: reverse;
+  animation-delay: -1.4s;
+}
+@keyframes travel {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(417%);
+  }
+}
+
+@supports (timeline-scope: --night) {
+  body {
+    timeline-scope: --night;
+  }
+  #direct {
+    view-timeline: --night;
+  }
+  .site-header {
+    animation: night linear;
+    animation-timeline: --night;
+    animation-range: exit-crossing calc(0% - 3.25rem) exit-crossing 100%;
+  }
+}
+@keyframes night {
+  4%,
+  96% {
+    border-color: rgb(255 255 255 / 0.14);
+    background-color: rgb(20 20 22 / 0.78);
+    color: #f5f5f7;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .hero-phone {
+      animation: lift linear both;
+      animation-timeline: scroll();
+      animation-range: 0 45rem;
+    }
+    .reveal {
+      animation: arrive linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 55%;
+    }
+  }
+}
+@keyframes lift {
+  to {
+    transform: translateY(-14%);
+  }
+}
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateY(3.5rem) scale(0.97);
+  }
+}
