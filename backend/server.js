@@ -69,7 +69,7 @@ socket.on("accept_call", (data, ackFunction) => {
   // Send back existing ICE candidates to the answerer
   if (typeof ackFunction === "function") {
     const candidates = room.iceCandidates
-      .filter((candidate) => candidate.senderId === callerId)
+      .filter((candidate) => candidate.senderId === callerId && candidate.targetId === socket.id)
       .map((candidate) => ({
         candidate: candidate.candidate.candidate,
         sdpMid: candidate.candidate.sdpMid || "0", // Default value if missing
@@ -90,7 +90,7 @@ socket.on("accept_call", (data, ackFunction) => {
     }
   
     // Store ICE candidate
-    room.iceCandidates.push({ senderId: socket.id, candidate });
+    room.iceCandidates.push({ senderId: socket.id, targetId, candidate });
   
     // Send ICE candidate to the target user
     if (targetId) {
@@ -121,6 +121,7 @@ socket.on("accept_call", (data, ackFunction) => {
       // Clean up offers and answers for this user
       room.offers = room.offers.filter((offer) => offer.socketId !== socket.id);
       room.answers = room.answers.filter((answer) => answer.socketId !== socket.id);
+      room.iceCandidates = []; // A hang-up ends the call for the whole room
 
       // Notify other users in the room
       socket.to(roomId).emit("hangup", { socketId: socket.id });
@@ -136,6 +137,7 @@ socket.on("accept_call", (data, ackFunction) => {
       room.participants = room.participants.filter((id) => id !== socket.id);
       room.offers = room.offers.filter((offer) => offer.socketId !== socket.id);
       room.answers = room.answers.filter((answer) => answer.socketId !== socket.id);
+      room.iceCandidates = room.iceCandidates.filter((c) => c.senderId !== socket.id && c.targetId !== socket.id);
 
       // Notify other users in the room
       if (room.participants.length > 0) {
@@ -158,6 +160,7 @@ socket.on("accept_call", (data, ackFunction) => {
       room.participants = room.participants.filter((id) => id !== socket.id);
       room.offers = room.offers.filter((offer) => offer.socketId !== socket.id);
       room.answers = room.answers.filter((answer) => answer.socketId !== socket.id);
+      room.iceCandidates = room.iceCandidates.filter((c) => c.senderId !== socket.id && c.targetId !== socket.id);
 
       // Notify other users in the room
       socket.to(roomId).emit("user_left", { socketId: socket.id });
