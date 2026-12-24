@@ -29,7 +29,7 @@ const VideoCall = () => {
   useEffect(() => {
     if (typeof window !== "undefined") {
       // Initialize socket connection
-      socketRef.current = io("http://localhost:5000");
+      socketRef.current = io(process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:5000");
 
 
 
