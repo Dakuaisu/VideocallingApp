@@ -9,7 +9,7 @@ const VideoCall = () => {
   const [incomingCall, setIncomingCall] = useState(null);
   const [callDuration, setCallDuration] = useState(0);
   const [isRinging, setIsRinging] = useState(false);
-  const roomIdRef = useRef(roomId);
+  const roomIdRef = useRef(""); // The joined room. Socket handlers are created once, so they can't use roomId.
   const [participants, setParticipants] = useState(new Map());
   
   
@@ -26,10 +26,6 @@ const VideoCall = () => {
     iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
   };
   
-  useEffect(() => {
-    roomIdRef.current = roomId;
-  }, [roomId]);
-
   useEffect(() => {
     if (typeof window !== "undefined") {
       // Initialize socket connection
@@ -77,7 +73,7 @@ const VideoCall = () => {
       // Listen for hangup
       socketRef.current.on("hangup", () => {
         console.log("Received hangup event.");
-        handleHangup();
+        endCall();
       });
 
       // Listen for user joining
@@ -89,7 +85,7 @@ const VideoCall = () => {
         if (localStreamRef.current?.srcObject) {
           createOffer(socketId)
             .then((offer) => {
-              socketRef.current.emit("start_call", { roomId, offer, targetId: socketId });
+              socketRef.current.emit("start_call", { roomId: roomIdRef.current, offer, targetId: socketId });
             })
             .catch((error) => {
               console.error("Error creating or sending offer:", error);
@@ -138,7 +134,8 @@ const VideoCall = () => {
 
   const joinRoom = async () => {
     if (!roomId) return;
-    socketRef.current.emit("join_room", { roomId: roomId.toLowerCase() });
+    roomIdRef.current = roomId.toLowerCase();
+    socketRef.current.emit("join_room", { roomId: roomIdRef.current });
     setJoined(true);
   
     try {
@@ -162,7 +159,7 @@ const VideoCall = () => {
       if (participant.socketId !== socketRef.current.id) {
         try {
           const offer = await createOffer(participant.socketId); // Await the offer
-          socketRef.current.emit("start_call", { roomId, offer, targetId: participant.socketId });
+          socketRef.current.emit("start_call", { roomId: roomIdRef.current, offer, targetId: participant.socketId });
         } catch (error) {
           console.error("Error creating or sending offer:", error);
         }
@@ -203,7 +200,7 @@ const VideoCall = () => {
       if (event.candidate) {
         console.log("Sending ICE candidate to:", targetId);
         socketRef.current.emit("ice-candidate", {
-          roomId,
+          roomId: roomIdRef.current,
           candidate: event.candidate,
           targetId,
         });
@@ -258,7 +255,7 @@ const VideoCall = () => {
     await peerConnection.setLocalDescription(answer);
   
     // Send answer to the caller
-    socketRef.current.emit("accept_call", { roomId, answer, callerId }, (earlyCandidates) => {
+    socketRef.current.emit("accept_call", { roomId: roomIdRef.current, answer, callerId }, (earlyCandidates) => {
       // Sent by the caller before there was a connection here to add them to.
       earlyCandidates.forEach((candidate) => addCandidate(peerConnection, candidate));
     });
@@ -268,7 +265,7 @@ const VideoCall = () => {
       if (event.candidate) {
         console.log("Sending ICE candidate to:", callerId);
         socketRef.current.emit("ice-candidate", {
-          roomId,
+          roomId: roomIdRef.current,
           candidate: event.candidate,
           targetId: callerId,
         });
@@ -281,7 +278,7 @@ const VideoCall = () => {
     setInCall(true);
   };
 
-  const handleHangup = () => {
+  const endCall = () => {
     peerConnectionsRef.current.forEach((pc) => pc.close());
     peerConnectionsRef.current.clear();
     remoteStreamsRef.current.clear();
@@ -300,8 +297,11 @@ const VideoCall = () => {
     setInCall(false);
     setIncomingCall(null);
     setCallDuration(0);
+  };
 
-    socketRef.current.emit("hangup", { roomId });
+  const handleHangup = () => {
+    endCall();
+    socketRef.current.emit("hangup", { roomId: roomIdRef.current });
   };
 
   const handleCallRejected = () => {
@@ -311,12 +311,12 @@ const VideoCall = () => {
     setIncomingCall(null);
     
   
-    socketRef.current.emit("reject_call", { roomId });
+    socketRef.current.emit("reject_call", { roomId: roomIdRef.current });
   };
 
   const leaveRoom = () => {
     if (socketRef.current) {
-      socketRef.current.emit("leave_room", { roomId });
+      socketRef.current.emit("leave_room", { roomId: roomIdRef.current });
     }
   
     // Close all peer connections
