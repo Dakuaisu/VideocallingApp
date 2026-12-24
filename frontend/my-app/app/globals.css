@@ -1,1 +1,259 @@
 @import "tailwindcss";
+
+@theme {
+  --color-ink: #1d1d1f;
+  --color-ink-soft: #6e6e73;
+  --color-mist: #f5f5f7;
+  --color-line: #d2d2d7;
+  --color-line-strong: #86868b;
+  --color-graphite: #1c1c1e;
+
+  --color-action: #0071e3;
+  --color-action-hover: #0077ed;
+  --color-link: #0066cc;
+  --color-call: #30d158;
+  --color-end: #ff3b30;
+  --color-alert: #d70015;
+
+  --text-hero: clamp(2.125rem, 9.4vw, 5.5rem);
+  --text-hero--line-height: 1.04;
+  --text-hero--letter-spacing: -0.025em;
+  --text-hero--font-weight: 600;
+  --text-headline: clamp(2.25rem, 6.4vw, 4.5rem);
+  --text-headline--line-height: 1.06;
+  --text-headline--letter-spacing: -0.02em;
+  --text-headline--font-weight: 600;
+  --text-title: 2.5rem;
+  --text-title--line-height: 1.1;
+  --text-title--letter-spacing: -0.012em;
+  --text-title--font-weight: 600;
+  --text-subtitle: 1.75rem;
+  --text-subtitle--line-height: 1.15;
+  --text-subtitle--letter-spacing: -0.008em;
+  --text-subtitle--font-weight: 600;
+  --text-intro: 1.3125rem;
+  --text-intro--line-height: 1.4;
+  --text-intro--letter-spacing: -0.004em;
+  --text-body: 1.0625rem;
+  --text-body--line-height: 1.47;
+  --text-body--letter-spacing: -0.016em;
+  --text-note: 0.9375rem;
+  --text-note--line-height: 1.4;
+  --text-note--letter-spacing: -0.012em;
+  --text-fine: 0.75rem;
+  --text-fine--line-height: 1.5;
+  --text-fine--letter-spacing: -0.004em;
+
+  --radius-field: 0.875rem;
+  --radius-card: 1.75rem;
+  --radius-panel: 2rem;
+
+  /* Sampled from damped springs: response 0.55 / damping 0.82, and 0.32 / 0.68. */
+  --ease-spring: linear(
+    0, 0.038, 0.13, 0.248, 0.373, 0.494, 0.603, 0.699, 0.778, 0.842, 0.893, 0.931, 0.959, 0.98, 0.993, 1.002, 1.007,
+    1.01, 1.011, 1.011, 1.01, 1.009, 1.007, 1.006, 1.005, 1.004, 1.003, 1.002, 1
+  );
+  --ease-press: linear(
+    0, 0.074, 0.239, 0.434, 0.62, 0.776, 0.893, 0.974, 1.022, 1.047, 1.054, 1.051, 1.043, 1.032, 1.022, 1.013, 1.006,
+    1.002, 0.999, 0.998, 0.997, 0.997, 0.998, 0.998, 1
+  );
+  --ease-settle: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --animate-rise: rise 900ms var(--ease-settle) both;
+  --animate-stage: stage 600ms var(--ease-settle) both;
+  --animate-fade: fade 300ms ease-out both;
+  --animate-pop: pop 737ms var(--ease-spring) both;
+  --animate-ring: ring 2.4s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(1.5rem);
+    }
+  }
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+  @keyframes stage {
+    from {
+      opacity: 0;
+      transform: scale(1.03);
+    }
+  }
+  @keyframes pop {
+    from {
+      opacity: 0;
+      transform: translateY(1rem) scale(0.94);
+    }
+  }
+  @keyframes ring {
+    from {
+      opacity: 0.5;
+      transform: scale(1);
+    }
+    to {
+      opacity: 0;
+      transform: scale(1.75);
+    }
+  }
+}
+
+/* Real SF Pro on Apple devices. Inter only downloads where the system font is missing. */
+@theme inline {
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-inter), "Helvetica Neue", Arial, sans-serif;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      scroll-behavior: smooth;
+    }
+  }
+  body {
+    @apply bg-white text-ink text-body;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  button {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 3px solid #2997ff;
+    outline-offset: 3px;
+  }
+}
+
+@utility glass {
+  background-color: rgb(38 38 42 / 0.52);
+  backdrop-filter: blur(28px) saturate(190%);
+  box-shadow:
+    inset 1.5px 1.5px 1px -1px rgb(255 255 255 / 0.5),
+    inset -1.5px -1.5px 1px -1px rgb(255 255 255 / 0.28),
+    inset 0 0 0 0.5px rgb(255 255 255 / 0.14),
+    0 12px 40px rgb(0 0 0 / 0.28);
+
+  @media (prefers-reduced-transparency: reduce) {
+    background-color: var(--color-graphite);
+    backdrop-filter: none;
+  }
+}
+
+@utility pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  white-space: nowrap;
+  transition:
+    background-color 200ms,
+    opacity 200ms,
+    scale 517ms var(--ease-press);
+
+  &:active:not(:disabled) {
+    scale: 0.96;
+    transition-duration: 200ms, 200ms, 90ms;
+  }
+}
+
+@layer components {
+  /* Only the transform moves between full screen and corner, so sizes inside are divided by --shrink. */
+  .self-view {
+    --shrink: 0.27;
+    --from-edge: 1rem;
+    --from-bottom: 7.25rem;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    background: radial-gradient(120% 90% at 50% 20%, #3a3a3e, #161618 70%);
+    transform-origin: 100% 100%;
+    transition:
+      transform 737ms var(--ease-spring),
+      border-radius 737ms var(--ease-settle),
+      box-shadow 400ms;
+  }
+  .self-view[data-corner="true"] {
+    transform: translate(calc(-1 * var(--from-edge)), calc(-1 * var(--from-bottom))) scale(var(--shrink));
+    border-radius: calc(1.125rem / var(--shrink));
+    box-shadow:
+      0 0 0 calc(0.5px / var(--shrink)) rgb(255 255 255 / 0.3),
+      0 calc(10px / var(--shrink)) calc(36px / var(--shrink)) rgb(0 0 0 / 0.42);
+  }
+  .self-view[data-corner="true"] .self-view-avatar {
+    width: calc(3rem / var(--shrink));
+  }
+  .self-view-badge {
+    position: absolute;
+    right: calc(0.5rem / var(--shrink));
+    bottom: calc(0.5rem / var(--shrink));
+    width: calc(1.75rem / var(--shrink));
+  }
+  @media (width >= 48rem) {
+    .self-view {
+      --shrink: 0.22;
+    }
+  }
+  @media (width >= 64rem) {
+    .self-view {
+      --shrink: 0.18;
+      --from-edge: 1.5rem;
+      --from-bottom: 1.5rem;
+    }
+  }
+
+  .tip::after {
+    content: attr(aria-label);
+    position: absolute;
+    bottom: calc(100% + 1.125rem);
+    left: 50%;
+    padding: 0.3125rem 0.625rem;
+    border-radius: 0.5rem;
+    background: rgb(28 28 30 / 0.92);
+    color: white;
+    font-size: 0.8125rem;
+    line-height: 1.3;
+    white-space: nowrap;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(-50%, 0.25rem);
+    transition:
+      opacity 160ms,
+      transform 160ms;
+  }
+  .tip:focus-visible::after {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  @media (hover: hover) {
+    .tip:hover::after {
+      opacity: 1;
+      transform: translate(-50%, 0);
+      transition-delay: 350ms;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 1ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+  }
+}
