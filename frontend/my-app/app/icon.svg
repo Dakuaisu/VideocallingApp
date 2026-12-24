@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4aa8ff"/>
+      <stop offset=".55" stop-color="#0a7cf0"/>
+      <stop offset="1" stop-color="#005fcc"/>
+    </linearGradient>
+    <radialGradient id="light" cx=".5" cy="-.05" r=".9">
+      <stop offset="0" stop-color="#fff" stop-opacity=".5"/>
+      <stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="left" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff"/>
+      <stop offset="1" stop-color="#e3f0ff"/>
+    </linearGradient>
+    <linearGradient id="right" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d5eaff"/>
+      <stop offset="1" stop-color="#a9d3ff"/>
+    </linearGradient>
+    <filter id="drop" x="-30%" y="-30%" width="160%" height="170%">
+      <feDropShadow dx="0" dy="12" stdDeviation="14" flood-color="#003a80" flood-opacity=".38"/>
+    </filter>
+    <path id="tile" d="M256 0C70 0 0 70 0 256s70 256 256 256 256-70 256-256S442 0 256 0Z"/>
+  </defs>
+  <use href="#tile" fill="url(#body)"/>
+  <use href="#tile" fill="url(#light)"/>
+  <g filter="url(#drop)">
+    <path fill="url(#left)" d="M239 132v248c0 13-12 23-25 20a148 148 0 0 1 0-288c13-3 25 7 25 20Z"/>
+    <path fill="url(#right)" d="M273 132v248c0 13 12 23 25 20a148 148 0 0 0 0-288c-13-3-25 7-25 20Z"/>
+  </g>
+</svg>
