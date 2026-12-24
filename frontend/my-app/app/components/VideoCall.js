@@ -66,11 +66,11 @@ const VideoCall = () => {
 
       // Listen for ICE candidates
       socketRef.current.on("ice-candidate", (data) => {
-        const { candidate, senderId } = data;
+        const { candidate, sdpMid, sdpMLineIndex, senderId } = data;
         const peerConnection = peerConnectionsRef.current.get(senderId);
         if (peerConnection) {
           console.log("Received ICE candidate:", candidate);
-          peerConnection.addIceCandidate(new RTCIceCandidate(candidate));
+          addCandidate(peerConnection, { candidate, sdpMid, sdpMLineIndex });
         }
       });
       
@@ -130,6 +130,11 @@ const VideoCall = () => {
   }, []);
 
 
+
+  const addCandidate = (peerConnection, candidate) =>
+    peerConnection
+      .addIceCandidate(new RTCIceCandidate(candidate))
+      .catch((error) => console.error("Error adding ICE candidate:", error));
 
   const joinRoom = async () => {
     if (!roomId) return;
@@ -253,7 +258,10 @@ const VideoCall = () => {
     await peerConnection.setLocalDescription(answer);
   
     // Send answer to the caller
-    socketRef.current.emit("accept_call", { roomId, answer, callerId });
+    socketRef.current.emit("accept_call", { roomId, answer, callerId }, (earlyCandidates) => {
+      // Sent by the caller before there was a connection here to add them to.
+      earlyCandidates.forEach((candidate) => addCandidate(peerConnection, candidate));
+    });
   
     // Handle ICE candidates
     peerConnection.onicecandidate = (event) => {
