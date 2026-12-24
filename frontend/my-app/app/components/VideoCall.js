@@ -138,27 +138,34 @@ const VideoCall = () => {
       .addIceCandidate(new RTCIceCandidate(candidate))
       .catch((error) => console.error("Error adding ICE candidate:", error));
 
+  // Hanging up turns the camera off, so the next call has to turn it on again.
+  const startCamera = async () => {
+    if (localStreamRef.current?.srcObject) return true;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+      if (localStreamRef.current) {
+        localStreamRef.current.srcObject = stream; // Assign the stream to the video element
+      }
+      setIsVideoOn(true);
+      setIsAudioOn(true);
+      return true;
+    } catch (error) {
+      console.error("Error accessing media devices:", error);
+      return false;
+    }
+  };
+
   const joinRoom = async () => {
     if (!roomId) return;
     roomIdRef.current = roomId.toLowerCase();
     socketRef.current.emit("join_room", { roomId: roomIdRef.current });
     setJoined(true);
   
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-      if (localStreamRef.current) {
-        localStreamRef.current.srcObject = stream; // Assign the stream to the video element
-      }
-    } catch (error) {
-      console.error("Error accessing media devices:", error);
-    }
+    await startCamera();
   };
 
   const startCall = async () => {
-    if (!localStreamRef.current?.srcObject) {
-      console.error("Local stream is not available.");
-      return;
-    }
+    if (!(await startCamera())) return;
   
     // Send an offer to every participant in the room
     for (const participant of participants.values()) {
@@ -227,10 +234,7 @@ const VideoCall = () => {
   const acceptCall = async () => {
     const { offer, callerId } = incomingCall;
   
-    if (!localStreamRef.current?.srcObject) {
-      console.error("Local stream is not available.");
-      return;
-    }
+    if (!(await startCamera())) return;
   
     const peerConnection = new RTCPeerConnection(configuration);
     peerConnectionsRef.current.set(callerId, peerConnection);
@@ -288,7 +292,8 @@ const VideoCall = () => {
     peerConnectionsRef.current.forEach((pc) => pc.close());
     peerConnectionsRef.current.clear();
     remoteStreamsRef.current.clear();
-    setParticipants(new Map());
+    // Everyone is still in the room, just without video.
+    setParticipants((prev) => new Map([...prev.keys()].map((socketId) => [socketId, { socketId }])));
 
     if (localStreamRef.current?.srcObject) {
       localStreamRef.current.srcObject.getTracks().forEach((track) => track.stop());
