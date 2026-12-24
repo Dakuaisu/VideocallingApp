@@ -70,6 +70,12 @@ const VideoCall = () => {
         }
       });
       
+      // Listen for a call being rejected, or cancelled by the caller
+      socketRef.current.on("call_rejected", ({ socketId }) => {
+        setIncomingCall((call) => (call?.callerId === socketId ? null : call));
+        dropUnanswered(socketId);
+      });
+
       // Listen for hangup
       socketRef.current.on("hangup", () => {
         console.log("Received hangup event.");
@@ -304,10 +310,25 @@ const VideoCall = () => {
     socketRef.current.emit("hangup", { roomId: roomIdRef.current });
   };
 
-  const handleCallRejected = () => {
-    console.log("Call rejected.");
+  // Give up on calls nobody has answered: the one to socketId, or all of them. Connected calls stay open.
+  const dropUnanswered = (socketId) => {
+    peerConnectionsRef.current.forEach((pc, id) => {
+      if (pc.signalingState !== "stable" && (!socketId || id === socketId)) {
+        pc.close();
+        peerConnectionsRef.current.delete(id);
+      }
+    });
+    if (peerConnectionsRef.current.size > 0) return;
+
+    clearInterval(callTimerRef.current);
     setIsRinging(false);
     setInCall(false);
+    setCallDuration(0);
+  };
+
+  const handleCallRejected = () => {
+    console.log("Call rejected.");
+    dropUnanswered();
     setIncomingCall(null);
     
   
